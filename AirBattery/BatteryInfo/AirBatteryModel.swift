@@ -54,43 +54,48 @@ struct Device: Hashable, Codable {
 }
 
 class AirBatteryModel {
-    // Devices is updated from several threads (Bluetooth callbacks, background scans),
-    // so every access goes through a real lock. Unsynchronized access corrupted memory.
-    private static let devicesLock = NSLock()
-    private static var _devices: [Device] = []
+    private static let lock = NSLock()
+    private static var devices: [Device] = []
+    // 多个蓝牙扫描器会在不同线程同时写入设备列表，读写都必须经过 lock，这里只返回快照
     static var Devices: [Device] {
-        get { devicesLock.lock(); defer { devicesLock.unlock() }; return _devices }
-        set { devicesLock.lock(); defer { devicesLock.unlock() }; _devices = newValue }
+        lock.lock()
+        defer { lock.unlock() }
+        return devices
     }
     static let machineType = ud.string(forKey: "machineType") ?? "Mac"
     static let key = "com.lihaoyun6.AirBattery.widget"
-
+    
     static func updateDevice(_ device: Device) {
         //let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
         //if blockedItems.contains(device.deviceName) { return }
-        devicesLock.lock(); defer { devicesLock.unlock() }
-        //self.Devices.removeAll(where: {blockedItems.contains($0.deviceName)})
-        if let index = _devices.firstIndex(where: { $0.deviceName == device.deviceName }) {
-            _devices[index] = device
+        // 电量限制在 0~100，避免蓝牙数据解析异常时出现 125% 之类的数值
+        var device = device
+        if device.hasBattery { device.batteryLevel = min(100, max(0, device.batteryLevel)) }
+        lock.lock()
+        defer { lock.unlock() }
+        if let index = devices.firstIndex(where: { $0.deviceName == device.deviceName }) {
+            devices[index] = device
         } else {
-            _devices.append(device)
+            devices.append(device)
         }
     }
-
+    
     static func hideDevice(_ name: String) {
-        devicesLock.lock(); defer { devicesLock.unlock() }
-        for index in _devices.indices {
-            if _devices[index].deviceName == name {
-                _devices[index].isHidden = true
+        lock.lock()
+        defer { lock.unlock() }
+        for index in devices.indices {
+            if devices[index].deviceName == name {
+                devices[index].isHidden = true
             }
         }
     }
-
+    
     static func unhideDevice(_ name: String) {
-        devicesLock.lock(); defer { devicesLock.unlock() }
-        for index in _devices.indices {
-            if _devices[index].deviceName == name {
-                _devices[index].isHidden = false
+        lock.lock()
+        defer { lock.unlock() }
+        for index in devices.indices {
+            if devices[index].deviceName == name {
+                devices[index].isHidden = false
             }
         }
     }
@@ -106,7 +111,8 @@ class AirBatteryModel {
         let disappearTime = (ud.object(forKey: "disappearTime") ?? 20) as! Int
         let blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
         let now = Double(Date().timeIntervalSince1970)
-        var list = (reverse ? Array(Devices.reversed()) : Devices).filter { (now - $0.lastUpdate < Double(disappearTime * 60)) }
+        let snapshot = Devices
+        var list = (reverse ? Array(snapshot.reversed()) : snapshot).filter { (now - $0.lastUpdate < Double(disappearTime * 60)) }
         if !noFilter { list = list.filter { !blackList.contains($0.deviceName) && !$0.isHidden } }
         var newList: [Device] = list.filter({ $0.parentName == thisMac })
         for d in list {
