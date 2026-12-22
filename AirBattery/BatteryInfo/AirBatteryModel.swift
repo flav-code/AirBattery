@@ -54,37 +54,51 @@ struct Device: Hashable, Codable {
 }
 
 class AirBatteryModel {
-    static var lock = false
-    static var Devices: [Device] = []
+    private static let lock = NSLock()
+    private static var devices: [Device] = []
+    // 多个蓝牙扫描器会在不同线程同时写入设备列表，读写都必须经过 lock，这里只返回快照
+    static var Devices: [Device] {
+        lock.lock()
+        defer { lock.unlock() }
+        return devices
+    }
     static let machineType = ud.string(forKey: "machineType") ?? "Mac"
-    static let key = "com.lihaoyun6.AirBattery.widget"
+    // Read by the widget and the command line tool. Not in the widget's container: macOS stops the app from writing there
+    // when the two are not signed by the same team. The real home, because FileManager's is the container in the widget.
+    static let sharedFolder = URL(fileURLWithPath: String(cString: getpwuid(getuid())!.pointee.pw_dir))
+        .appendingPathComponent("Library/Application Support/AirBattery")
     
     static func updateDevice(_ device: Device) {
         //let blockedItems = (ud.object(forKey: "blockedDevices") as? [String]) ?? [String]()
         //if blockedItems.contains(device.deviceName) { return }
-        if lock { return }
-        lock = true
-        //self.Devices.removeAll(where: {blockedItems.contains($0.deviceName)})
-        if let index = self.Devices.firstIndex(where: { $0.deviceName == device.deviceName }) {
-            self.Devices[index] = device
+        // 电量限制在 0~100，避免蓝牙数据解析异常时出现 125% 之类的数值
+        var device = device
+        if device.hasBattery { device.batteryLevel = min(100, max(0, device.batteryLevel)) }
+        lock.lock()
+        defer { lock.unlock() }
+        if let index = devices.firstIndex(where: { $0.deviceName == device.deviceName }) {
+            devices[index] = device
         } else {
-            self.Devices.append(device)
+            devices.append(device)
         }
-        lock = false
     }
     
     static func hideDevice(_ name: String) {
-        for index in Devices.indices {
-            if Devices[index].deviceName == name {
-                Devices[index].isHidden = true
+        lock.lock()
+        defer { lock.unlock() }
+        for index in devices.indices {
+            if devices[index].deviceName == name {
+                devices[index].isHidden = true
             }
         }
     }
     
     static func unhideDevice(_ name: String) {
-        for index in Devices.indices {
-            if Devices[index].deviceName == name {
-                Devices[index].isHidden = false
+        lock.lock()
+        defer { lock.unlock() }
+        for index in devices.indices {
+            if devices[index].deviceName == name {
+                devices[index].isHidden = false
             }
         }
     }
@@ -100,7 +114,8 @@ class AirBatteryModel {
         let disappearTime = (ud.object(forKey: "disappearTime") ?? 20) as! Int
         let blackList = (ud.object(forKey: "blackList") ?? []) as! [String]
         let now = Double(Date().timeIntervalSince1970)
-        var list = (reverse ? Array(Devices.reversed()) : Devices).filter { (now - $0.lastUpdate < Double(disappearTime * 60)) }
+        let snapshot = Devices
+        var list = (reverse ? Array(snapshot.reversed()) : snapshot).filter { (now - $0.lastUpdate < Double(disappearTime * 60)) }
         if !noFilter { list = list.filter { !blackList.contains($0.deviceName) && !$0.isHidden } }
         var newList: [Device] = list.filter({ $0.parentName == thisMac })
         for d in list {
@@ -126,28 +141,18 @@ class AirBatteryModel {
     }
     
     static func singleDeviceName() -> String {
-        var url: URL
-        let bundleIdentifier = Bundle.main.bundleIdentifier
-        if bundleIdentifier == key {
-            url = fd.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("singleDeviceName")
+        let url = sharedFolder.appendingPathComponent("singleDeviceName")
+        if Bundle.main.bundleIdentifier == "com.lihaoyun6.AirBattery.widget" {
             let devicename = try? String(contentsOf: url, encoding: .utf8)
             return devicename ?? ""
         } else {
-            url = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appendingPathComponent("Containers/\(key)/Data/Documents/singleDeviceName")
             try? ud.string(forKey: "deviceOnWidget")?.write(to: url, atomically: true, encoding: .utf8)
         }
         return ""
     }
     
     static func getJsonURL() -> URL {
-        var url: URL
-        let bundleIdentifier = Bundle.main.bundleIdentifier
-        if bundleIdentifier == key {
-            url = fd.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("data.json")
-        } else {
-            url = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appendingPathComponent("Containers/\(key)/Data/Documents/data.json")
-        }
-        return url
+        sharedFolder.appendingPathComponent("data.json")
     }
     
     static func writeData(){
@@ -159,7 +164,7 @@ class AirBatteryModel {
         if ibStatus.hasBattery { devices.insert(ib2ab(ibStatus), at: 0) }
         do {
             let jsonData = try JSONEncoder().encode(devices)
-            try jsonData.write(to: getJsonURL())
+            try jsonData.write(to: getJsonURL(), options: .atomic)
         } catch {
             print("Write JSON error：\(error)")
         }

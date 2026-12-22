@@ -9,15 +9,14 @@ import SwiftUI
 import WidgetKit
 import UserNotifications
 import IOBluetooth
-import Sparkle
+import ServiceManagement
 
 let fd = FileManager.default
 let ud = UserDefaults.standard
-var updaterController: SPUStandardUpdaterController!
 var statusBarItem: NSStatusItem!
 var pinnedItems = [NSStatusItem]()
 var netcastService: MultipeerService = MultipeerService(serviceType: "airbattery-nc")
-let ncFolder = fd.urls(for: .libraryDirectory, in: .userDomainMask).first!.appendingPathComponent("Containers/\(AirBatteryModel.key)/Data/Documents/NearcastData")
+let ncFolder = AirBatteryModel.sharedFolder.appendingPathComponent("NearcastData")
 let systemUUID = getMacDeviceUUID()
 var dockWindow = AutoHideWindow()
 var menuPopover = NSPopover()
@@ -25,15 +24,15 @@ let bleBattery = BLEBattery()
 let btdBattery = BTDBattery()
 var updateDelay = 1
 var keepAliveActivity: NSObjectProtocol? = nil
+// Serial queue: after wake many Bluetooth devices reconnect at once; handling them in
+// parallel ran several system_profiler scans and data updates concurrently.
+let btConnectQueue = DispatchQueue(label: "com.lihaoyun6.AirBattery.btconnect", qos: .background)
 
 @main
 struct AirBatteryApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
     init() {
-        // If you want to start the updater manually, pass false to startingUpdater and call .startUpdater() later
-        // This is where you can also pass an updater delegate if you need one
-        updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         registerNotificationCategory()
     }
     
@@ -239,6 +238,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         bleBattery.startScan()
         btdBattery.startScan()
         MagicBattery.shared.startScan()
+        AccessoryBattery.shared.startListening()
         IDeviceBattery.shared.startScan()
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
@@ -330,10 +330,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                     if AirBatteryModel.checkIfBlocked(name: name) { return }
                     //if let prefix = getFirstNCharacters(of: macAdd, count: 8) {
                         print("ℹ️ \(name) (\(macAdd)) connected")
-                        DispatchQueue.global(qos: .background).async {
+                        // Read everything from the IOBluetoothDevice here on the main thread.
+                        // Capturing the device in the background closure crashed with
+                        // "pointer being freed was not allocated" when the closure released it
+                        // (e.g. devices reconnecting after wake from sleep).
+                        let isAppleDevice = device.isAppleDevice
+                        btConnectQueue.async {
                             usleep(2500000)
                             //if !appleMacPrefix.contains(prefix) {
-                            if !device.isAppleDevice {
+                            if !isAppleDevice {
                                 SPBluetoothDataModel.shared.refeshData { _ in
                                     LogReader.shared.run(.connect)
                                     MagicBattery.shared.getIOBTBattery()
@@ -348,6 +353,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                                     SPBluetoothDataModel.shared.refeshData { _ in MagicBattery.shared.scanDevices() }
                                 }
                             }
+                            AirBatteryModel.updateWidgets()
                         }
                     //}
                 }

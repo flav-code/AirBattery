@@ -2,10 +2,21 @@
 <p align="center">
 <img src="./AirBattery/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="200" height="200" />
 <h1 align="center">AirBattery</h1>
-<h3 align="center">Get battery usage of all devices on Mac and show them on the Dock / StatusBar / Widgets!<br><a href="./README_zh.md">[中文版本]</a><br><a href="https://lihaoyun6.github.io/airbattery/">[Landing Page]</a></h3> 
+<h3 align="center">Get battery usage of all devices on Mac and show them on the Dock / StatusBar / Widgets!<br><a href="./README_zh.md">[中文版本]</a><br><a href="https://lihaoyun6.github.io/airbattery/">[Original Landing Page]</a></h3> 
 </p>
 
+<p align="center">
+<img src="./img/widget.png" width="355" alt="The widget: a Mac, headphones, an iPhone and an Apple Watch with their battery levels"/>
+</p>
+
+> This is a fork of [lihaoyun6/AirBattery](https://github.com/lihaoyun6/AirBattery). What changes:
+> - The widget looks like Apple's Batteries widget, with the same blurred background (macOS 26 and later).
+> - Apple and Beats headphones show up as soon as they connect.
+> - The iPhone and its Apple Watch are also read over Wi-Fi on a Mac that runs a VPN.
+> - The app never updates itself, and several crashes are fixed.
+
 ## Screenshots
+These come from the original app: the widgets now look like the one above.
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./img/preview_dark.png">
@@ -16,14 +27,24 @@
 
 ## Installation and Usage
 ### System Requirements:
-- macOS 11.0 and Later  
+- macOS 12.0 and Later  
 
 ### Installation:
-Download the latest installation file [here](../../releases/latest) or install via Homebrew:  
+Paste this in Terminal. It replaces any AirBattery already installed, and running it again later updates the app:  
 
 ```bash
-brew install lihaoyun6/tap/airbattery
+curl -fL https://github.com/flav-code/AirBattery/releases/latest/download/AirBattery.zip -o /tmp/AirBattery.zip && { pkill -x AirBattery; rm -rf /Applications/AirBattery.app; ditto -xk /tmp/AirBattery.zip /Applications && open /Applications/AirBattery.app; }
 ```
+
+Or by hand:  
+1. Download **AirBattery.zip** [here](../../releases/latest), open it and move AirBattery to the Applications folder.  
+2. Open AirBattery. macOS blocks it the first time, because the app is not notarized by Apple.  
+3. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.  
+
+Then:  
+1. Allow Bluetooth when macOS asks.  
+2. Plug the iPhone into the Mac once with a cable and tap **Trust**. After that, Wi-Fi is enough for the iPhone and its Apple Watch.  
+3. Right-click the desktop, choose **Edit Widgets**, search for AirBattery and drag the widget you like.  
 
 ### Usage: 
 - After AirBattery is started, it will be displayed on both the Dock and the status bar by default, or only one of them (can be configured)  
@@ -51,6 +72,8 @@ brew install lihaoyun6/tap/airbattery
 > AirBattery needs Bluetooth to capture packets from peripheral devices in order to parse their battery information.  
 
 ## Donate
+This goes to the author of the original app, [lihaoyun6](https://github.com/lihaoyun6).  
+
 <img src="./img/donate.png" width="350"/>
 
 ## Thanks

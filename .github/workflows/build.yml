@@ -1,0 +1,30 @@
+name: Build
+
+on:
+  push:
+    branches: [main, apple-like-widget]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      # A new version for every build: macOS keeps what a widget declared (its background, its sizes) until it changes.
+      - name: Build
+        run: |
+          xcodebuild -project AirBattery.xcodeproj -scheme AirBattery -configuration Release \
+            -derivedDataPath build ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="164.$GITHUB_RUN_NUMBER" build
+      # A zip keeps the symlinks of the bundled frameworks, which the artifact upload would follow.
+      - name: Package
+        run: ditto -c -k --keepParent build/Build/Products/Release/AirBattery.app AirBattery.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AirBattery-unsigned
+          path: AirBattery.zip
+          if-no-files-found: error

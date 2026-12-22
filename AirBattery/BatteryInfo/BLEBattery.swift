@@ -98,6 +98,10 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     var otherAppleDevices: [String] = []
     var bleDevicesLevel: [String:UInt8] = [:]
     var bleDevicesVendor: [String:String] = [:]
+    // 本次运行内已确认没有电量特征的设备，不再重复连接，否则会一直占用蓝牙连接并阻止 Mac 进入睡眠
+    var noBatteryPeripherals: Set<UUID> = []
+    // 各设备还有多少个电量相关服务未完成特征发现，以及是否已找到电量特征
+    var pendingBatteryServices: [UUID: (remaining: Int, hasBattery: Bool)] = [:]
     var scanTimer: Timer?
     //var a = 1
     //var mfgData: Data!
@@ -152,7 +156,7 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             if let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data, data.count > 0 {
                 if data[0] != 76 {
                     //获取非Apple的普通BLE设备数据
-                    if readBLEDevice {
+                    if readBLEDevice && !noBatteryPeripherals.contains(peripheral.identifier) {
                         if let device = AirBatteryModel.getByName(deviceName) {
                             if now - device.lastUpdate > Double(60 * updateInterval) { get = true } } else { get = true }
                     }
@@ -171,7 +175,7 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             }
         }
         if get {
-            self.peripherals.append(peripheral)
+            if !self.peripherals.contains(peripheral) { self.peripherals.append(peripheral) }
             self.centralManager.connect(peripheral, options: nil)
         }
     }
@@ -182,7 +186,15 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         //if blockedItems.contains(name) && !whitelistMode { return }
         //if !blockedItems.contains(name) && whitelistMode { return }
         guard let services = peripheral.services else { return }
-        for service in services {
+        // 电量、型号、厂商信息都只在 180F / 180A 服务里，其它服务不需要发现特征
+        let batteryServices = services.filter { $0.uuid == CBUUID(string: "180F") || $0.uuid == CBUUID(string: "180A") }
+        if batteryServices.isEmpty {
+            // 发现服务出错时拿到的可能是不完整的列表，这种情况不记入名单
+            if error == nil { finishReading(peripheral: peripheral, hasBattery: false) }
+            return
+        }
+        pendingBatteryServices[peripheral.identifier] = (batteryServices.count, false)
+        for service in batteryServices {
             peripheral.discoverCharacteristics(nil, for: service)
         }
     }
@@ -193,17 +205,39 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         //if blockedItems.contains(name) && !whitelistMode { return }
         //if !blockedItems.contains(name) && whitelistMode { return }
         guard let characteristics = service.characteristics else { return }
-        var clear = true
+        var hasBatteryCharacteristic = false
         if service.uuid == CBUUID(string: "180F") || service.uuid == CBUUID(string: "180A") {
             for characteristic in characteristics {
                 if characteristic.uuid == CBUUID(string: "2A19") || characteristic.uuid == CBUUID(string: "2A24") || characteristic.uuid == CBUUID(string: "2A29") {
-                    clear = false
+                    hasBatteryCharacteristic = true
                     peripheral.readValue(for: characteristic)
                 }
             }
         }
-        if clear { if let index = self.peripherals.firstIndex(of: peripheral) { self.peripherals.remove(at: index) } }
-        
+        // 等该设备所有电量相关服务都处理完再断开，避免其它服务的回调提前中断尚未完成的读取
+        let id = peripheral.identifier
+        guard var state = pendingBatteryServices[id] else { return }
+        state.remaining -= 1
+        state.hasBattery = state.hasBattery || hasBatteryCharacteristic
+        pendingBatteryServices[id] = state
+        if state.remaining <= 0 {
+            pendingBatteryServices[id] = nil
+            finishReading(peripheral: peripheral, hasBattery: state.hasBattery)
+        }
+    }
+    
+    // 读取结束后断开连接，避免长期占用蓝牙连接；没有电量特征的设备同时记入名单，本次运行内不再重连
+    func finishReading(peripheral: CBPeripheral, hasBattery: Bool) {
+        if let index = peripherals.firstIndex(of: peripheral) { peripherals.remove(at: index) }
+        if !hasBattery {
+            noBatteryPeripherals.insert(peripheral.identifier)
+            centralManager.cancelPeripheralConnection(peripheral)
+            return
+        }
+        // readValue 的结果通过代理异步返回，稍等片刻再断开，避免丢掉本次读取到的电量
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            self.centralManager.cancelPeripheralConnection(peripheral)
+        }
     }
     
     //电量信息
@@ -304,10 +338,10 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func getAirpods(peripheral: CBPeripheral, data: Data, messageType: String) {
         guard let name = peripheral.name else { return }
         if AirBatteryModel.checkIfBlocked(name: name) { return }
+        if AccessoryBattery.shared.connected.contains(name) { return } // macOS gives the exact level
         
         if let deviceName = peripheral.name{
             //NSLog("AirPods: \(messageType) message [\(data.hexEncodedString())]")
-            let now = Date().timeIntervalSince1970
             let dataHex = data.hexEncodedString()
             let index = dataHex.index(dataHex.startIndex, offsetBy: 14)
             let flip = (strtoul(String(dataHex[index]), nil, 16) & 0x02) == 0
@@ -336,29 +370,35 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
                 rightLevel = (rightLevel ^ 128) & rightLevel
             }else{ rightLevel = getLevel(deviceName, "Right") }
             
-            if !["Airpods Max", "Beats Solo Pro", "Beats Solo 3", "Beats Studio Pro"].contains(model) {
-                if caseLevel != 255 { AirBatteryModel.updateDevice(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName + " (Case)".local, deviceModel: model, batteryLevel: Int(caseLevel), isCharging: caseCharging, lastUpdate: now)) }
-                
-                if leftLevel != 255 && rightLevel != 255 && (abs(Int(leftLevel) - Int(rightLevel)) < twsMerge) && leftCharging == rightCharging {
-                    AirBatteryModel.hideDevice(deviceName + " 🄻")
-                    AirBatteryModel.hideDevice(deviceName + " 🅁")
-                    AirBatteryModel.updateDevice(Device(deviceID: deviceID + "_All", deviceType: "ap_pod_all", deviceName: deviceName + " 🄻🅁", deviceModel: model, batteryLevel: Int(min(leftLevel, rightLevel)), isCharging: leftCharging, isHidden: false, parentName: deviceName + " (Case)".local, lastUpdate: now))
-                } else {
-                    AirBatteryModel.hideDevice(deviceName + " 🄻🅁")
-                    if leftLevel != 255 { AirBatteryModel.updateDevice(Device(deviceID: deviceID + "_Left", deviceType: "ap_pod_left", deviceName: deviceName + " 🄻", deviceModel: model, batteryLevel: Int(leftLevel), isCharging: leftCharging, isHidden: false, parentName: deviceName + " (Case)".local ,lastUpdate: now)) }
-                    if rightLevel != 255 { AirBatteryModel.updateDevice(Device(deviceID: deviceID + "_Right", deviceType: "ap_pod_right", deviceName: deviceName + " 🅁", deviceModel: model, batteryLevel: Int(rightLevel), isCharging: rightCharging, isHidden: false, parentName: deviceName + " (Case)".local, lastUpdate: now)) }
-                }
-            } else {
-                if model == "Beats Studio Pro" {
-                    AirBatteryModel.updateDevice(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName, deviceModel: model, batteryLevel: Int(rightLevel), isCharging: rightCharging, lastUpdate: now))
-                } else {
-                    leftLevel = leftLevel != 255 ? leftLevel : 0
-                    rightLevel = rightLevel != 255 ? rightLevel : 0
-                    AirBatteryModel.updateDevice(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName, deviceModel: model, batteryLevel: Int(max(rightLevel, leftLevel)), isCharging: rightCharging + leftCharging > 0 ? 1 : 0, lastUpdate: now))
-                }
-            }
+            updateHeadphones(name: deviceName, id: deviceID, model: model, left: (leftLevel, leftCharging), right: (rightLevel, rightCharging), chargingCase: (caseLevel, caseCharging))
             //print("Type: \(messageType), C:\(caseLevel), L:\(leftLevel), R:\(rightLevel), Flip:\(messageType == "open" ? "\(flip)" : "none")")
             //print("Raw Data: \(data.hexEncodedString())")
+        }
+    }
+    
+    /// A level of 255 means that part is not known.
+    func updateHeadphones(name: String, id: String, model: String, left: (level: UInt8, charging: Int), right: (level: UInt8, charging: Int), chargingCase: (level: UInt8, charging: Int)) {
+        let now = Date().timeIntervalSince1970
+        if !["Airpods Max", "Beats Solo Pro", "Beats Solo 3", "Beats Studio Pro"].contains(model) {
+            if chargingCase.level != 255 { AirBatteryModel.updateDevice(Device(deviceID: id, deviceType: "ap_case", deviceName: name + " (Case)".local, deviceModel: model, batteryLevel: Int(chargingCase.level), isCharging: chargingCase.charging, lastUpdate: now)) }
+            
+            if left.level != 255 && right.level != 255 && (abs(Int(left.level) - Int(right.level)) < twsMerge) && left.charging == right.charging {
+                AirBatteryModel.hideDevice(name + " 🄻")
+                AirBatteryModel.hideDevice(name + " 🅁")
+                AirBatteryModel.updateDevice(Device(deviceID: id + "_All", deviceType: "ap_pod_all", deviceName: name + " 🄻🅁", deviceModel: model, batteryLevel: Int(min(left.level, right.level)), isCharging: left.charging, isHidden: false, parentName: name + " (Case)".local, lastUpdate: now))
+            } else {
+                AirBatteryModel.hideDevice(name + " 🄻🅁")
+                if left.level != 255 { AirBatteryModel.updateDevice(Device(deviceID: id + "_Left", deviceType: "ap_pod_left", deviceName: name + " 🄻", deviceModel: model, batteryLevel: Int(left.level), isCharging: left.charging, isHidden: false, parentName: name + " (Case)".local ,lastUpdate: now)) }
+                if right.level != 255 { AirBatteryModel.updateDevice(Device(deviceID: id + "_Right", deviceType: "ap_pod_right", deviceName: name + " 🅁", deviceModel: model, batteryLevel: Int(right.level), isCharging: right.charging, isHidden: false, parentName: name + " (Case)".local, lastUpdate: now)) }
+            }
+        } else {
+            if model == "Beats Studio Pro" {
+                AirBatteryModel.updateDevice(Device(deviceID: id, deviceType: "ap_case", deviceName: name, deviceModel: model, batteryLevel: Int(right.level), isCharging: right.charging, lastUpdate: now))
+            } else {
+                let leftLevel = left.level != 255 ? left.level : 0
+                let rightLevel = right.level != 255 ? right.level : 0
+                AirBatteryModel.updateDevice(Device(deviceID: id, deviceType: "ap_case", deviceName: name, deviceModel: model, batteryLevel: Int(max(rightLevel, leftLevel)), isCharging: right.charging + left.charging > 0 ? 1 : 0, lastUpdate: now))
+            }
         }
     }
     

@@ -73,10 +73,6 @@
 "Relaunch AirBattery to apply this change" = "手动重启 AirBattery 以应用此修改";
 "OK" = "好";
 "Searching: " = "正在搜寻: ";
-"Update" = "更新设置";
-"Check for Updates…" = "检查程序更新…";
-"Automatically check for updates" = "自动检查程序更新";
-"Automatically download updates" = "自动下载程序更新";
 "Not Set" = "未指定";
 "Click Dock icon again to hide this panel" = "再次点击 Dock 图标收起此面板";
 "Scan your iPhone / iPad / Apple Watch / VisionPro and other iDevices in your local network." = "扫描局域网中所有属于您的 iPhone / iPad / Apple Watch / VisionPro 等设备.";

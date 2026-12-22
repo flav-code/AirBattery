@@ -7,14 +7,25 @@
 
 import WidgetKit
 import SwiftUI
+import WidgetKitPrivate
 
 extension View {
-    func widgetBackground(_ backgroundView: some View) -> some View {
-        if #available(macOS 14.0, *) {
-            return containerBackground(for: .widget) { backgroundView }
+    @ViewBuilder
+    func widgetBackground() -> some View {
+        if #available(macOS 26.0, *) {
+            // Nothing over the blur that blurredBackground() asks for.
+            containerBackground(.clear, for: .widget)
+        } else if #available(macOS 14.0, *) {
+            containerBackground(Color("WidgetBackground"), for: .widget)
         } else {
-            return background(backgroundView)
+            background(Color("WidgetBackground"))
         }
+    }
+    
+    // Keeps a ring bright when the desktop dims and tints its widgets.
+    @ViewBuilder
+    func accented() -> some View {
+        if #available(macOS 13.0, *) { widgetAccentable() } else { self }
     }
 }
 
@@ -22,6 +33,14 @@ extension WidgetConfiguration {
     func disableContentMarginsIfNeeded() -> some WidgetConfiguration {
         if #available(macOS 12.0, *) {
             return self.contentMarginsDisabled()
+        } else {
+            return self
+        }
+    }
+    
+    func blurredBackground() -> some WidgetConfiguration {
+        if #available(macOS 26.0, *) {
+            return self.preferredBackgroundStyle(.blur)
         } else {
             return self
         }
