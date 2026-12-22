@@ -12,6 +12,9 @@ let fd = FileManager.default
 let ud = UserDefaults.standard
 let ncFolder = AirBatteryModel.sharedFolder.appendingPathComponent("NearcastData")
 
+// The app reloads the widgets when something changes, so this is only a safety net. `.atEnd` ran them every minute for nothing.
+var widgetReload: TimelineReloadPolicy { .after(Date().addingTimeInterval(15 * 60)) }
+
 @available(macOS 14, *)
 struct ViewSizeTimelineProviderNew: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> SimpleEntry {
@@ -23,7 +26,7 @@ struct ViewSizeTimelineProviderNew: AppIntentTimelineProvider {
     }
     
     func timeline(for configuration: ConfigurationAppIntent, in context: Context) async -> Timeline<SimpleEntry> {
-        Timeline(entries: [.current(family: context.family, deviceName: configuration.deviceName)], policy: .atEnd)
+        Timeline(entries: [.current(family: context.family, deviceName: configuration.deviceName)], policy: widgetReload)
     }
 }
 
@@ -37,7 +40,7 @@ struct ViewSizeTimelineProvider: TimelineProvider {
     }
     
     func getTimeline(in context: Context, completion: @escaping (Timeline<SimpleEntry>) -> Void) {
-        completion(Timeline(entries: [.current(family: context.family)], policy: .atEnd))
+        completion(Timeline(entries: [.current(family: context.family)], policy: widgetReload))
     }
 }
 
