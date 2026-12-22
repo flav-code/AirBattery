@@ -915,6 +915,7 @@
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = widget/Info.plist;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/widget/Private";
 				INFOPLIST_KEY_CFBundleDisplayName = widget;
 				INFOPLIST_KEY_LSApplicationCategoryType = "";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6. All rights reserved.";
@@ -949,6 +950,7 @@
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = widget/Info.plist;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/widget/Private";
 				INFOPLIST_KEY_CFBundleDisplayName = widget;
 				INFOPLIST_KEY_LSApplicationCategoryType = "";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2024 lihaoyun6. All rights reserved.";

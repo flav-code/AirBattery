@@ -7,12 +7,13 @@
 
 import WidgetKit
 import SwiftUI
+import WidgetKitPrivate
 
 extension View {
     @ViewBuilder
     func widgetBackground() -> some View {
         if #available(macOS 26.0, *) {
-            // Nothing over the system's glass, which is what Apple's own widgets sit on.
+            // Nothing over the blur that blurredBackground() asks for.
             containerBackground(.clear, for: .widget)
         } else if #available(macOS 14.0, *) {
             containerBackground(Color("WidgetBackground"), for: .widget)
@@ -32,6 +33,14 @@ extension WidgetConfiguration {
     func disableContentMarginsIfNeeded() -> some WidgetConfiguration {
         if #available(macOS 12.0, *) {
             return self.contentMarginsDisabled()
+        } else {
+            return self
+        }
+    }
+    
+    func blurredBackground() -> some WidgetConfiguration {
+        if #available(macOS 26.0, *) {
+            return self.preferredBackgroundStyle(.blur)
         } else {
             return self
         }

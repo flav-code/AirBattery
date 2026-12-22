@@ -1,0 +1,22 @@
+// swift-interface-format-version: 1.0
+// swift-module-flags: -target arm64-apple-macos12.0 -enable-library-evolution -module-name WidgetKitPrivate
+// What Apple's Batteries widget calls to sit on the wallpaper's blur. WidgetKit exports it but leaves it out of its
+// public interface, which only gives other widgets an opaque background.
+import Swift
+import SwiftUI
+import WidgetKit
+@available(macOS 26.0, *)
+@_originallyDefinedIn(module: "WidgetKit", macOS 99.0)
+public enum WidgetBackgroundStyle : Swift.Int {
+  case opaque
+  case transparent
+  case blur
+  public init?(rawValue: Swift.Int)
+  public typealias RawValue = Swift.Int
+  public var rawValue: Swift.Int { get }
+}
+@available(macOS 26.0, *)
+@_originallyDefinedIn(module: "WidgetKit", macOS 99.0)
+extension SwiftUI.WidgetConfiguration {
+  @_Concurrency.MainActor @preconcurrency public func preferredBackgroundStyle(_ style: WidgetKitPrivate.WidgetBackgroundStyle) -> some SwiftUI.WidgetConfiguration
+}

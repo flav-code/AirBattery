@@ -10,7 +10,7 @@ import SwiftUI
 
 let fd = FileManager.default
 let ud = UserDefaults.standard
-let ncFolder = fd.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("NearcastData")
+let ncFolder = AirBatteryModel.sharedFolder.appendingPathComponent("NearcastData")
 
 @available(macOS 14, *)
 struct ViewSizeTimelineProviderNew: AppIntentTimelineProvider {
@@ -341,6 +341,7 @@ struct batteryWidget: Widget {
         .configurationDisplayName("Batteries")
         .description("Displays battery usage for your devices from AirBattery")
         .disableContentMarginsIfNeeded()
+        .blurredBackground()
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

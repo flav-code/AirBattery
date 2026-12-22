@@ -164,6 +164,7 @@ struct batteryWidget2New: Widget {
         .configurationDisplayName("Batteries")
         .description("Displays the battery usage of a specific device")
         .disableContentMarginsIfNeeded()
+        .blurredBackground()
         .supportedFamilies([.systemSmall])
     }
 }
@@ -181,6 +182,7 @@ struct batteryWidget2: Widget {
         .configurationDisplayName("Batteries")
         .description("More ways to displays battery usage for your devices")
         .disableContentMarginsIfNeeded()
+        .blurredBackground()
         .supportFamily()
     }
 }

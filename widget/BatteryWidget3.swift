@@ -38,6 +38,7 @@ struct batteryWidget3: Widget {
         .configurationDisplayName("Batteries")
         .description("Displays battery usage for your devices without percentage")
         .disableContentMarginsIfNeeded()
+        .blurredBackground()
         .supportedFamilies([.systemMedium, .systemSmall])
     }
 }
