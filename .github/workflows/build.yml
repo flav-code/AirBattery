@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    # The Apple silicon machines (macos-26) are often all busy, and a job that waits 15 minutes fails. Same Xcode here.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
       # A new version for every build: macOS keeps what a widget declared (its background, its sizes) until it changes.
