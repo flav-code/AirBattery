@@ -238,6 +238,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         bleBattery.startScan()
         btdBattery.startScan()
         MagicBattery.shared.startScan()
+        AccessoryBattery.shared.startListening()
         IDeviceBattery.shared.startScan()
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
@@ -352,6 +353,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
                                     SPBluetoothDataModel.shared.refeshData { _ in MagicBattery.shared.scanDevices() }
                                 }
                             }
+                            AirBatteryModel.updateWidgets()
                         }
                     //}
                 }

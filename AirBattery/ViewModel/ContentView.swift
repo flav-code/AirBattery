@@ -6,7 +6,6 @@
 //
 import AppKit
 import SwiftUI
-import WidgetKit
 import Combine
 //import UserNotifications
 
@@ -53,7 +52,6 @@ struct MultiBatteryView: View {
     @AppStorage("carouselMode") var carouselMode = true
     @AppStorage("appearance") var appearance = "auto"
     @AppStorage("showOn") var showOn = "sbar"
-    @AppStorage("widgetInterval") var widgetInterval = 0
     @AppStorage("readBTHID") var readBTHID = true
     @AppStorage("deviceName") var deviceName = "Mac"
     @AppStorage("nearCast") var nearCast = false
@@ -202,9 +200,7 @@ struct MultiBatteryView: View {
             NSApp.dockTile.display()
         }
         .onReceive(alertTimer) {_ in batteryAlert() }
-        .onReceive(widgetViewTimer) {_ in
-            if widgetInterval != -1 { WidgetCenter.shared.reloadAllTimelines() }
-        }
+        .onReceive(widgetViewTimer) {_ in AirBatteryModel.updateWidgets() }
         .onReceive(dockTimer) {_ in IDeviceBattery.shared.scanDevices() }
         .onReceive(widgetDataTimer) {_ in
             SPBluetoothDataModel.shared.refeshData (completion: { result in

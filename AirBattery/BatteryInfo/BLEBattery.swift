@@ -338,10 +338,10 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func getAirpods(peripheral: CBPeripheral, data: Data, messageType: String) {
         guard let name = peripheral.name else { return }
         if AirBatteryModel.checkIfBlocked(name: name) { return }
+        if AccessoryBattery.shared.connected.contains(name) { return } // macOS gives the exact level
         
         if let deviceName = peripheral.name{
             //NSLog("AirPods: \(messageType) message [\(data.hexEncodedString())]")
-            let now = Date().timeIntervalSince1970
             let dataHex = data.hexEncodedString()
             let index = dataHex.index(dataHex.startIndex, offsetBy: 14)
             let flip = (strtoul(String(dataHex[index]), nil, 16) & 0x02) == 0
@@ -370,29 +370,35 @@ class BLEBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
                 rightLevel = (rightLevel ^ 128) & rightLevel
             }else{ rightLevel = getLevel(deviceName, "Right") }
             
-            if !["Airpods Max", "Beats Solo Pro", "Beats Solo 3", "Beats Studio Pro"].contains(model) {
-                if caseLevel != 255 { AirBatteryModel.updateDevice(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName + " (Case)".local, deviceModel: model, batteryLevel: Int(caseLevel), isCharging: caseCharging, lastUpdate: now)) }
-                
-                if leftLevel != 255 && rightLevel != 255 && (abs(Int(leftLevel) - Int(rightLevel)) < twsMerge) && leftCharging == rightCharging {
-                    AirBatteryModel.hideDevice(deviceName + " 🄻")
-                    AirBatteryModel.hideDevice(deviceName + " 🅁")
-                    AirBatteryModel.updateDevice(Device(deviceID: deviceID + "_All", deviceType: "ap_pod_all", deviceName: deviceName + " 🄻🅁", deviceModel: model, batteryLevel: Int(min(leftLevel, rightLevel)), isCharging: leftCharging, isHidden: false, parentName: deviceName + " (Case)".local, lastUpdate: now))
-                } else {
-                    AirBatteryModel.hideDevice(deviceName + " 🄻🅁")
-                    if leftLevel != 255 { AirBatteryModel.updateDevice(Device(deviceID: deviceID + "_Left", deviceType: "ap_pod_left", deviceName: deviceName + " 🄻", deviceModel: model, batteryLevel: Int(leftLevel), isCharging: leftCharging, isHidden: false, parentName: deviceName + " (Case)".local ,lastUpdate: now)) }
-                    if rightLevel != 255 { AirBatteryModel.updateDevice(Device(deviceID: deviceID + "_Right", deviceType: "ap_pod_right", deviceName: deviceName + " 🅁", deviceModel: model, batteryLevel: Int(rightLevel), isCharging: rightCharging, isHidden: false, parentName: deviceName + " (Case)".local, lastUpdate: now)) }
-                }
-            } else {
-                if model == "Beats Studio Pro" {
-                    AirBatteryModel.updateDevice(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName, deviceModel: model, batteryLevel: Int(rightLevel), isCharging: rightCharging, lastUpdate: now))
-                } else {
-                    leftLevel = leftLevel != 255 ? leftLevel : 0
-                    rightLevel = rightLevel != 255 ? rightLevel : 0
-                    AirBatteryModel.updateDevice(Device(deviceID: deviceID, deviceType: "ap_case", deviceName: deviceName, deviceModel: model, batteryLevel: Int(max(rightLevel, leftLevel)), isCharging: rightCharging + leftCharging > 0 ? 1 : 0, lastUpdate: now))
-                }
-            }
+            updateHeadphones(name: deviceName, id: deviceID, model: model, left: (leftLevel, leftCharging), right: (rightLevel, rightCharging), chargingCase: (caseLevel, caseCharging))
             //print("Type: \(messageType), C:\(caseLevel), L:\(leftLevel), R:\(rightLevel), Flip:\(messageType == "open" ? "\(flip)" : "none")")
             //print("Raw Data: \(data.hexEncodedString())")
+        }
+    }
+    
+    /// A level of 255 means that part is not known.
+    func updateHeadphones(name: String, id: String, model: String, left: (level: UInt8, charging: Int), right: (level: UInt8, charging: Int), chargingCase: (level: UInt8, charging: Int)) {
+        let now = Date().timeIntervalSince1970
+        if !["Airpods Max", "Beats Solo Pro", "Beats Solo 3", "Beats Studio Pro"].contains(model) {
+            if chargingCase.level != 255 { AirBatteryModel.updateDevice(Device(deviceID: id, deviceType: "ap_case", deviceName: name + " (Case)".local, deviceModel: model, batteryLevel: Int(chargingCase.level), isCharging: chargingCase.charging, lastUpdate: now)) }
+            
+            if left.level != 255 && right.level != 255 && (abs(Int(left.level) - Int(right.level)) < twsMerge) && left.charging == right.charging {
+                AirBatteryModel.hideDevice(name + " 🄻")
+                AirBatteryModel.hideDevice(name + " 🅁")
+                AirBatteryModel.updateDevice(Device(deviceID: id + "_All", deviceType: "ap_pod_all", deviceName: name + " 🄻🅁", deviceModel: model, batteryLevel: Int(min(left.level, right.level)), isCharging: left.charging, isHidden: false, parentName: name + " (Case)".local, lastUpdate: now))
+            } else {
+                AirBatteryModel.hideDevice(name + " 🄻🅁")
+                if left.level != 255 { AirBatteryModel.updateDevice(Device(deviceID: id + "_Left", deviceType: "ap_pod_left", deviceName: name + " 🄻", deviceModel: model, batteryLevel: Int(left.level), isCharging: left.charging, isHidden: false, parentName: name + " (Case)".local ,lastUpdate: now)) }
+                if right.level != 255 { AirBatteryModel.updateDevice(Device(deviceID: id + "_Right", deviceType: "ap_pod_right", deviceName: name + " 🅁", deviceModel: model, batteryLevel: Int(right.level), isCharging: right.charging, isHidden: false, parentName: name + " (Case)".local, lastUpdate: now)) }
+            }
+        } else {
+            if model == "Beats Studio Pro" {
+                AirBatteryModel.updateDevice(Device(deviceID: id, deviceType: "ap_case", deviceName: name, deviceModel: model, batteryLevel: Int(right.level), isCharging: right.charging, lastUpdate: now))
+            } else {
+                let leftLevel = left.level != 255 ? left.level : 0
+                let rightLevel = right.level != 255 ? right.level : 0
+                AirBatteryModel.updateDevice(Device(deviceID: id, deviceType: "ap_case", deviceName: name, deviceModel: model, batteryLevel: Int(max(rightLevel, leftLevel)), isCharging: right.charging + left.charging > 0 ? 1 : 0, lastUpdate: now))
+            }
         }
     }
     
