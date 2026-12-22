@@ -2,8 +2,14 @@
 <p align="center">
 <img src="./AirBattery/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="200" height="200" />
 <h1 align="center">AirBattery</h1>
-<h3 align="center">在 Mac 上获取你所有设备的电量信息并显示在Dock栏、状态栏上或小组件上!<br><a href="./README.md">[English Version]</a><br><a href="https://lihaoyun6.github.io/airbattery/">[软件主页]</a></h3> 
+<h3 align="center">在 Mac 上获取你所有设备的电量信息并显示在Dock栏、状态栏上或小组件上!<br><a href="./README.md">[English Version]</a><br><a href="https://lihaoyun6.github.io/airbattery/">[原版软件主页]</a></h3> 
 </p>
+
+<p align="center">
+<img src="./img/widget.png" width="355" alt="小组件: Mac、耳机、iPhone 和 Apple Watch 的电量"/>
+</p>
+
+> 本项目是 [lihaoyun6/AirBattery](https://github.com/lihaoyun6/AirBattery) 的分支版本, 主要改动见[英文说明](./README.md).
 
 ## 运行截图
 <p align="center">
@@ -19,11 +25,13 @@
 - macOS 12.0 及更高版本  
 
 ### 安装:
-可[点此前往](../../releases/latest)下载最新版安装文件. 或使用homebrew安装:  
+在终端中运行以下命令 (会替换已安装的 AirBattery, 再次运行即可更新):  
 
 ```bash
-brew install lihaoyun6/tap/airbattery
+curl -fL https://github.com/flav-code/AirBattery/releases/latest/download/AirBattery.zip -o /tmp/AirBattery.zip && { pkill -x AirBattery; rm -rf /Applications/AirBattery.app; ditto -xk /tmp/AirBattery.zip /Applications && open /Applications/AirBattery.app; }
 ```
+
+也可[点此前往](../../releases/latest)下载 **AirBattery.zip**, 解压后移至"应用程序"文件夹. 本应用未经 Apple 公证, 首次打开会被阻止, 请前往"系统设置 > 隐私与安全性"点击"仍要打开".  
 
 ### 使用:
 - AirBattery 启动后默认同时显示在 Dock 栏和状态栏上, 也可以只显示其中之一.  
@@ -51,6 +59,8 @@ brew install lihaoyun6/tap/airbattery
 > AirBattery 需要使用蓝牙来获取周边设备的数据包以解析其电量信息.  
 
 ## 赞助
+赞助款归原作者 [lihaoyun6](https://github.com/lihaoyun6) 所有.  
+
 <img src="./img/donate.png" width="350"/>
 
 ## 致谢
