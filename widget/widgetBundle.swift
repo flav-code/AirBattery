@@ -9,12 +9,22 @@ import WidgetKit
 import SwiftUI
 
 extension View {
-    func widgetBackground(_ backgroundView: some View) -> some View {
-        if #available(macOS 14.0, *) {
-            return containerBackground(for: .widget) { backgroundView }
+    @ViewBuilder
+    func widgetBackground() -> some View {
+        if #available(macOS 26.0, *) {
+            // Nothing over the system's glass, which is what Apple's own widgets sit on.
+            containerBackground(.clear, for: .widget)
+        } else if #available(macOS 14.0, *) {
+            containerBackground(Color("WidgetBackground"), for: .widget)
         } else {
-            return background(backgroundView)
+            background(Color("WidgetBackground"))
         }
+    }
+    
+    // Keeps a ring bright when the desktop dims and tints its widgets.
+    @ViewBuilder
+    func accented() -> some View {
+        if #available(macOS 13.0, *) { widgetAccentable() } else { self }
     }
 }
 

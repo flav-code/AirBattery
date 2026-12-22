@@ -15,94 +15,29 @@ let ncFolder = fd.urls(for: .documentDirectory, in: .userDomainMask).first!.appe
 @available(macOS 14, *)
 struct ViewSizeTimelineProviderNew: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> SimpleEntry {
-        SimpleEntry(date: Date(), data: [],family: context.family, mainApp: true, deviceName: "")
+        SimpleEntry(date: Date(), data: [], family: context.family, mainApp: true, deviceName: "")
     }
 
     func snapshot(for configuration: ConfigurationAppIntent, in context: Context) async -> SimpleEntry {
-        var mainApp = false
-        let apps = NSWorkspace.shared.runningApplications
-        for app in apps as [NSRunningApplication] { if app.bundleIdentifier == "com.lihaoyun6.AirBattery" { mainApp = true } }
-        var data = AirBatteryModel.readData()
-        let ncFiles = getFiles(withExtension: "json", in: ncFolder)
-        for ncFile in ncFiles {
-            let ncData = AirBatteryModel.ncGetAll(url: ncFile, fromWidget: true)
-            data += ncData
-        }
-        if context.family == .systemSmall || context.family == .systemMedium {
-            while data.count < 8 { data.append(Device(hasBattery: false, deviceID: "", deviceType: "blank", deviceName: "", batteryLevel: 0, isCharging: 0, lastUpdate: 0.0)) }
-        } else if context.family ==  .systemLarge {
-            if data.count >= 11 { data = Array(data[0..<11]) }
-        }
-        return SimpleEntry(date: Date(), data: data, family: context.family, mainApp: mainApp, deviceName: configuration.deviceName)
+        .current(family: context.family, deviceName: configuration.deviceName)
     }
     
     func timeline(for configuration: ConfigurationAppIntent, in context: Context) async -> Timeline<SimpleEntry> {
-        var mainApp = false
-        let apps = NSWorkspace.shared.runningApplications
-        for app in apps as [NSRunningApplication] { if app.bundleIdentifier == "com.lihaoyun6.AirBattery" { mainApp = true } }
-        var data = AirBatteryModel.readData()
-        let ncFiles = getFiles(withExtension: "json", in: ncFolder)
-        for ncFile in ncFiles {
-            let ncData = AirBatteryModel.ncGetAll(url: ncFile, fromWidget: true)
-            data += ncData
-        }
-        let entry: SimpleEntry
-        if context.family == .systemSmall || context.family == .systemMedium {
-            while data.count < 8 { data.append(Device(hasBattery: false, deviceID: "", deviceType: "blank", deviceName: "", batteryLevel: 0, isCharging: 0, lastUpdate: 0.0)) }
-        } else if context.family ==  .systemLarge {
-            if data.count >= 11 { data = Array(data[0..<11]) }
-        }
-        entry = SimpleEntry(date: Date(), data: data, family: context.family, mainApp: mainApp, deviceName: configuration.deviceName)
-        let entries: [SimpleEntry] = [entry]
-        return Timeline(entries: entries, policy: .atEnd)
+        Timeline(entries: [.current(family: context.family, deviceName: configuration.deviceName)], policy: .atEnd)
     }
 }
 
 struct ViewSizeTimelineProvider: TimelineProvider {
     func placeholder(in context: Context) -> SimpleEntry {
-        SimpleEntry(date: Date(), data: [],family: context.family, mainApp: true, deviceName: "")
+        SimpleEntry(date: Date(), data: [], family: context.family, mainApp: true, deviceName: "")
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> Void) {
-        var mainApp = false
-        let apps = NSWorkspace.shared.runningApplications
-        for app in apps as [NSRunningApplication] { if app.bundleIdentifier == "com.lihaoyun6.AirBattery" { mainApp = true } }
-        var data = AirBatteryModel.readData()
-        let ncFiles = getFiles(withExtension: "json", in: ncFolder)
-        for ncFile in ncFiles {
-            let ncData = AirBatteryModel.ncGetAll(url: ncFile, fromWidget: true)
-            data += ncData
-        }
-        let entry: SimpleEntry
-        if context.family == .systemSmall || context.family == .systemMedium {
-            while data.count < 8 { data.append(Device(hasBattery: false, deviceID: "", deviceType: "blank", deviceName: "", batteryLevel: 0, isCharging: 0, lastUpdate: 0.0)) }
-        } else if context.family ==  .systemLarge {
-            if data.count >= 11 { data = Array(data[0..<11]) }
-        }
-        entry = SimpleEntry(date: Date(), data: data, family: context.family, mainApp: mainApp, deviceName: "")
-        completion(entry)
+        completion(.current(family: context.family))
     }
     
     func getTimeline(in context: Context, completion: @escaping (Timeline<SimpleEntry>) -> Void) {
-        var mainApp = false
-        let apps = NSWorkspace.shared.runningApplications
-        for app in apps as [NSRunningApplication] { if app.bundleIdentifier == "com.lihaoyun6.AirBattery" { mainApp = true } }
-        var data = AirBatteryModel.readData()
-        let ncFiles = getFiles(withExtension: "json", in: ncFolder)
-        for ncFile in ncFiles {
-            let ncData = AirBatteryModel.ncGetAll(url: ncFile, fromWidget: true)
-            data += ncData
-        }
-        let entry: SimpleEntry
-        if context.family == .systemSmall || context.family == .systemMedium {
-            while data.count < 8 { data.append(Device(hasBattery: false, deviceID: "", deviceType: "blank", deviceName: "", batteryLevel: 0, isCharging: 0, lastUpdate: 0.0)) }
-        } else if context.family ==  .systemLarge {
-            if data.count >= 11 { data = Array(data[0..<11]) }
-        }
-        entry = SimpleEntry(date: Date(), data: data, family: context.family, mainApp: mainApp, deviceName: "")
-        let entries: [SimpleEntry] = [entry]
-        let timeline = Timeline(entries: entries, policy: .atEnd)
-        completion(timeline)
+        completion(Timeline(entries: [.current(family: context.family)], policy: .atEnd))
     }
 }
 
@@ -112,7 +47,16 @@ struct SimpleEntry: TimelineEntry {
     let family: WidgetFamily
     let mainApp: Bool
     let deviceName: String
-    //let configuration: Any?
+    
+    static func current(family: WidgetFamily, deviceName: String = "") -> SimpleEntry {
+        let mainApp = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.lihaoyun6.AirBattery" }
+        var data = AirBatteryModel.readData()
+        for ncFile in getFiles(withExtension: "json", in: ncFolder) {
+            data += AirBatteryModel.ncGetAll(url: ncFile, fromWidget: true)
+        }
+        if family == .systemLarge { data = Array(data.prefix(11)) }
+        return SimpleEntry(date: Date(), data: data, family: family, mainApp: mainApp, deviceName: deviceName)
+    }
 }
 
 struct batteryWidgetEntryView : View {
@@ -122,14 +66,12 @@ struct batteryWidgetEntryView : View {
         VStack {
             switch entry.family {
             case .systemSmall:
-                SmallWidgetView(entry: entry)
+                RingGrid(entry: entry, rows: 2, columns: 2, label: .inside)
             case .systemMedium:
-                MediumWidgetView(entry: entry)
+                RingGrid(entry: entry, rows: 1, columns: 4, label: .below)
             case .systemLarge:
                 LargeWidgetView(entry: entry)
-            case .systemExtraLarge:
-                EmptyView()
-            @unknown default:
+            default:
                 EmptyView()
             }
         }.widgetURL(URL(string: "airbattery://reloadwingets"))
@@ -142,10 +84,7 @@ struct LargeWidgetView : View {
     
     var body: some View {
         if !entry.mainApp{
-            Text("AirBattery is not running\nLaunch the app to make the widget work")
-                .multilineTextAlignment(.center)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(Color.gray)
+            NotRunningView()
         } else {
             if entry.data.count == 0 {
                 VStack(alignment:.leading) {
@@ -220,249 +159,133 @@ struct LargeWidgetView : View {
     }
 }
 
-struct SmallWidgetView : View {
-    var entry: ViewSizeTimelineProvider.Entry
-    let lineWidth = 6.0
+struct NotRunningView: View {
+    var compact = false
+    
+    var body: some View {
+        Text(compact ? "AirBattery is not running\nLaunch the app to make\nthe widget work" : "AirBattery is not running\nLaunch the app to make the widget work")
+            .multilineTextAlignment(.center)
+            .font(.system(size: compact ? 11 : 12, weight: .medium))
+            .foregroundColor(Color.gray)
+    }
+}
+
+enum PercentLabel { case none, inside, below }
+
+// The sizes and opacities of the rings are measured on Apple's own Batteries widget.
+struct RingGrid: View {
+    var entry: SimpleEntry
+    let rows: Int
+    let columns: Int
+    let label: PercentLabel
     
     var body: some View {
         if !entry.mainApp {
-            Text("AirBattery is not running\nLaunch the app to make\nthe widget work")
-                .multilineTextAlignment(.center)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(Color.gray)
+            NotRunningView(compact: columns == 2)
         } else {
-            if entry.data.count == 0 {
-                VStack(spacing: 17) {
-                    HStack(spacing: 17) {
-                        ForEach(0..<2) { index in
-                            ZStack {
-                                Circle()
-                                    .trim(from: 0.0, to: 0.78)
-                                    .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                    .frame(width: 58, alignment: .center)
-                                    .rotationEffect(Angle(degrees: 129.6))
-                                    .opacity(0.15)
-                                Text("    ")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .offset(y: 25)
-                            }
-                        }
-                    }
-                    HStack(spacing: 17) {
-                        ForEach(0..<2) { index in
-                            ZStack {
-                                Circle()
-                                    .trim(from: 0.0, to: 0.78)
-                                    .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                    .frame(width: 58, alignment: .center)
-                                    .rotationEffect(Angle(degrees: 129.6))
-                                    .opacity(0.15)
-                                Text("    ")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .offset(y: 25)
-                            }
+            VStack(spacing: 17.5) {
+                ForEach(0..<rows, id: \.self) { row in
+                    HStack(spacing: columns == 2 ? 17.5 : 23.25) {
+                        ForEach(0..<columns, id: \.self) { column in
+                            let index = row * columns + column
+                            cell(index < entry.data.count ? entry.data[index] : nil)
                         }
                     }
                 }
-            }else{
-                VStack(spacing: 17) {
-                    HStack(spacing: 17){
-                        ForEach(entry.data[0..<2], id: \.self) { item in
-                            ZStack{
-                                Group {
-                                    Group {
-                                        Circle()
-                                            .trim(from: 0.0, to: 0.78)
-                                            .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            .opacity(0.15)
-                                        Circle()
-                                            .trim(from: CGFloat(abs((min(Double(item.batteryLevel)/100.0*0.78, 0.78))-0.001)), to: CGFloat(abs((min(Double(item.batteryLevel)/100.0*0.78, 0.78))-0.0005)))
-                                            .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            .foregroundColor(Color(getPowerColor(item)))
-                                            .shadow(color: .black, radius: lineWidth*0.76, x: 0, y: 0)
-                                            .clipShape(
-                                                Circle()
-                                                    .trim(from: 0.0, to: 0.78)
-                                                    .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            )
-                                            .opacity(item.batteryLevel == 100 ? 0 : 1)
-                                        Circle()
-                                            .trim(from: 0.0, to: Double(item.batteryLevel)/100.0*0.78)
-                                            .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            .foregroundColor(Color(getPowerColor(item)))
-                                    }.rotationEffect(Angle(degrees: 129.6))
-                                    
-                                    Image(getDeviceIcon(item))
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fit)
-                                        //.foregroundColor(.blackWhite)
-                                        .frame(width: 26, height: 26, alignment: .center)
-                                    
-                                    if item.isCharging != 0 {
-                                        Image("batt_bolt_mask")
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 12, alignment: .center)
-                                            .blendMode(.destinationOut)
-                                            .offset(y:-29.5)
-                                        Image("batt_bolt")
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 10, alignment: .center)
-                                            .foregroundColor(item.batteryLevel == 100 ? .myGreen : .primary)
-                                            .offset(y:-29.5)
-                                    }
-                                }.frame(width: 58, height: 58, alignment: .center)
-                                Text(item.hasBattery ? "\(item.batteryLevel)%" : "")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .offset(x: 1, y: 25)
-                            }.compositingGroup()
-                        }
-                    }
-                    
-                    HStack(spacing: 17){
-                        ForEach(entry.data[2..<4], id: \.self) { item in
-                            ZStack{
-                                Group {
-                                    Group {
-                                        Circle()
-                                            .trim(from: 0.0, to: 0.78)
-                                            .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            .opacity(0.15)
-                                        Circle()
-                                            .trim(from: CGFloat(abs((min(Double(item.batteryLevel)/100.0*0.78, 0.78))-0.001)), to: CGFloat(abs((min(Double(item.batteryLevel)/100.0*0.78, 0.78))-0.0005)))
-                                            .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            .foregroundColor(Color(getPowerColor(item)))
-                                            .shadow(color: .black, radius: lineWidth*0.76, x: 0, y: 0)
-                                            .clipShape(
-                                                Circle()
-                                                    .trim(from: 0.0, to: 0.78)
-                                                    .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            )
-                                            .opacity(item.batteryLevel == 100 ? 0 : 1)
-                                        Circle()
-                                            .trim(from: 0.0, to: Double(item.batteryLevel)/100.0*0.78)
-                                            .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            .foregroundColor(Color(getPowerColor(item)))
-                                    }.rotationEffect(Angle(degrees: 129.6))
-                                    
-                                    Image(getDeviceIcon(item))
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fit)
-                                        //.foregroundColor(.blackWhite)
-                                        .frame(width: 26, height: 26, alignment: .center)
-                                    
-                                    if item.isCharging != 0 {
-                                        Image("batt_bolt_mask")
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 12, alignment: .center)
-                                            .blendMode(.destinationOut)
-                                            .offset(y:-29.5)
-                                        Image("batt_bolt")
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 10, alignment: .center)
-                                            .foregroundColor(item.batteryLevel == 100 ? .myGreen : .primary)
-                                            .offset(y:-29.5)
-                                    }
-                                }.frame(width: 58, height: 58, alignment: .center)
-                                Text(item.hasBattery ? "\(item.batteryLevel)%" : "")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .offset(x: 1, y: 25)
-                            }.compositingGroup()
-                        }
-                    }
+            }
+            .offset(y: label == .below ? 3 : 0)
+        }
+    }
+    
+    func cell(_ item: Device?) -> some View {
+        // A blank keeps the line height: an empty string would push the ring down.
+        let percent = item.map { $0.hasBattery ? "\($0.batteryLevel)%" : " " } ?? " "
+        return VStack(spacing: 17) {
+            ZStack {
+                BatteryRing(item: item, charging: (item?.isCharging ?? 0) != 0, sweep: label == .inside ? 0.78 : 1)
+                if label == .inside {
+                    Text(percent)
+                        .font(.system(size: 10, weight: .medium))
+                        .offset(x: 1, y: 25)
                 }
+            }
+            if label == .below {
+                Text(percent)
+                    .font(.system(size: 17))
+                    .fixedSize()
+                    .frame(width: 57.5)
             }
         }
     }
 }
 
-struct MediumWidgetView : View {
-    var entry: ViewSizeTimelineProvider.Entry
-    let lineWidth = 6.0
-
+// One gauge; without an item it is an empty slot.
+struct BatteryRing: View {
+    let item: Device?
+    let charging: Bool
+    var diameter = 57.5
+    var lineWidth = 6.0
+    var sweep = 1.0 // share of the circle in use: below 1 the ring is open at the bottom
+    
     var body: some View {
-        if !entry.mainApp{
-            Text("AirBattery is not running\nLaunch the app to make the widget work")
-                .multilineTextAlignment(.center)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(Color.gray)
-        } else {
-            if entry.data.count == 0 {
-                HStack(spacing: 23) {
-                    ForEach(0..<4) { index in
-                        VStack(spacing: 17){
-                            Circle()
-                                .stroke(lineWidth: lineWidth)
-                                .frame(width: 58, alignment: .center)
-                                .opacity(0.15)
-                            Text("     ")
-                                .font(.system(size: 17))
-                                .frame(width: 58, alignment: .center)
-                        }
-                    }
+        let level = min(max(Double(item?.batteryLevel ?? 0) / 100, 0), 1) * sweep
+        let style = StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+        ZStack {
+            Group {
+                Circle().trim(from: 0, to: sweep).stroke(style: style).opacity(0.13)
+                Circle().trim(from: 0, to: level).stroke(color, style: style).accented()
+                // Nearly full, the round tip covers the start of the ring: its shadow keeps 98% apart from 100%.
+                if sweep == 1 && level > 0.95 && level < 1 {
+                    Circle().trim(from: level - 0.001, to: level).stroke(color, style: style)
+                        .shadow(color: .black, radius: lineWidth * 0.76)
+                        .clipShape(Circle().stroke(lineWidth: lineWidth))
+                    Circle().trim(from: 0.5, to: level).stroke(color, style: style).accented()
                 }
-            } else {
-                HStack(spacing: 23) {
-                    ForEach(entry.data[0..<4], id: \.self) { item in
-                        VStack(spacing: 17){
-                            ZStack{
-                                Group {
-                                    Group {
-                                        Circle()
-                                            .stroke(lineWidth: lineWidth)
-                                            .opacity(0.15)
-                                        Circle()
-                                            .trim(from: 0.0, to: CGFloat(min(Double(item.batteryLevel)/100.0, 0.5)))
-                                            .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            .foregroundColor(Color(getPowerColor(item)))
-                                        Circle()
-                                            .trim(from: CGFloat(abs((min(Double(item.batteryLevel)/100.0, 1.0))-0.001)), to: CGFloat(abs((min(Double(item.batteryLevel)/100.0, 1.0))-0.0005)))
-                                            .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            .foregroundColor(Color(getPowerColor(item)))
-                                            .shadow(color: .black, radius: lineWidth*0.76, x: 0, y: 0)
-                                            .clipShape( Circle().stroke(lineWidth: lineWidth) )
-                                        Circle()
-                                            .trim(from: item.batteryLevel > 50 ? 0.25 : 0, to: CGFloat(min(Double(item.batteryLevel)/100.0, 1.0)))
-                                            .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                                            .foregroundColor(Color(getPowerColor(item)))
-                                    }.rotationEffect(Angle(degrees: 270.0))
-                                    
-                                    Image(getDeviceIcon(item))
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fit)
-                                        //.foregroundColor(.blackWhite)
-                                        .frame(width: 26, height: 26, alignment: .center)
-                                    
-                                    if item.isCharging != 0 {
-                                        Image("batt_bolt_mask")
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 12, alignment: .center)
-                                            .blendMode(.destinationOut)
-                                            .offset(y:-29.5)
-                                        Image("batt_bolt")
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 10, alignment: .center)
-                                            .foregroundColor(item.batteryLevel == 100 ? .myGreen : .primary)
-                                            .offset(y:-29.5)
-                                    }
-                                }
-                                .frame(width: 58, height: 58, alignment: .center)
-                                //if item.isCharging != 0 { Image("charging").offset(y:-29.2) }
-                            }.compositingGroup()
-                            
-                            Text(item.hasBattery ? "\(item.batteryLevel)%" : "")
-                                .font(.system(size: 17))
-                                .frame(width: 58, alignment: .center)
-                        }
-                    }
-                }
-                .offset(y:3)
             }
+            .rotationEffect(.degrees(sweep == 1 ? 270 : 90 + (1 - sweep) * 180))
+            
+            if let item = item { icon(getDeviceIcon(item)) }
+            
+            if charging {
+                Image("batt_bolt_mask")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: lineWidth * 1.6 + 2)
+                    .blendMode(.destinationOut)
+                    .offset(y: -(diameter + 1) / 2)
+                Image("batt_bolt")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: lineWidth * 1.6)
+                    .foregroundColor(item?.batteryLevel == 100 ? .green : .primary)
+                    .offset(y: -(diameter + 1) / 2)
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .compositingGroup()
+    }
+    
+    // System colors, as in Apple's widget; the thresholds stay those of the app.
+    var color: Color {
+        switch item.map(getPowerColor) {
+        case "my_red": return .red
+        case "my_yellow": return .yellow
+        default: return .green
+        }
+    }
+    
+    // Apple draws SF Symbols; the images of the app stand in for those this system does not have.
+    @ViewBuilder
+    func icon(_ name: String) -> some View {
+        if NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil {
+            Image(systemName: name)
+                .font(.system(size: diameter * 0.41))
+                .symbolRenderingMode(.hierarchical)
+        } else {
+            Image(name)
+                .resizable()
+                .scaledToFit()
+                .frame(width: diameter * 0.47, height: diameter * 0.42)
         }
     }
 }
@@ -513,7 +336,7 @@ struct batteryWidget: Widget {
             batteryWidgetEntryView(entry: entry)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea()
-                .widgetBackground(Color("WidgetBackground"))
+                .widgetBackground()
         }
         .configurationDisplayName("Batteries")
         .description("Displays battery usage for your devices from AirBattery")
