@@ -205,7 +205,7 @@ struct RingGrid: View {
         let percent = item.map { $0.hasBattery ? "\($0.batteryLevel)%" : " " } ?? " "
         return VStack(spacing: 17) {
             ZStack {
-                BatteryRing(item: item, charging: (item?.isCharging ?? 0) != 0, sweep: label == .inside ? 0.78 : 1)
+                BatteryRing(item: item, charging: item.map { $0.isCharging != 0 || $0.acPowered } ?? false, sweep: label == .inside ? 0.78 : 1)
                 if label == .inside {
                     Text(percent)
                         .font(.system(size: 10, weight: .medium))
